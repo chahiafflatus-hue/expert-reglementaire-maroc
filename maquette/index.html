@@ -67,7 +67,7 @@ button{cursor:pointer}
   .side{display:none}
   .mobilebar{display:flex;flex-direction:column;gap:10px;background:var(--surface);border-bottom:3px solid var(--brand);position:sticky;top:env(safe-area-inset-top,0px);z-index:5;padding-block:10px 0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
-  .mobilebar .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .mobilebar .row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
   .mobilebar select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);max-width:150px}
   .tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -4px}
   .tabs a{white-space:nowrap;padding:8px 10px;text-decoration:none;color:var(--muted);font-weight:500;border-bottom:2px solid transparent}
@@ -156,6 +156,14 @@ legend{font:700 .95rem var(--f-display);padding:0 6px}
 .veilles a:hover{filter:brightness(.97)}
 .veilles b{font:800 1.4rem/1.1 var(--f-display);font-variant-numeric:tabular-nums}
 .veilles span{font-size:.8rem;color:var(--muted)}
+.todo{color:var(--bad);font-weight:600}
+.oblig{background:var(--accent-soft);border-radius:9px;padding:10px 12px;font-size:.9rem}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:4px 12px;font-size:.84rem;font-weight:500}
+.chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.dl{display:grid;grid-template-columns:200px 1fr;gap:8px 16px;font-size:.92rem}
+.dl dt{color:var(--muted);font-weight:600}.dl dd{margin:0}
+@media (max-width:600px){.dl{grid-template-columns:1fr}.dl dd{margin-bottom:6px}}
+tr.grp td{background:var(--surface2);font-weight:700}
 .note{font-size:.84rem;color:var(--muted);border-left:3px solid var(--line);padding-left:10px;margin:0}
 .src{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .src:first-child{border-top:0}
@@ -173,13 +181,15 @@ legend{font:700 .95rem var(--f-display);padding:0 6px}
         <option value="expert">Expert consultant</option>
         <option value="admin">Administrateur (base)</option>
       </select>
+      <label class="label" for="compte" id="compte-l">Compte client</label>
+      <select id="compte"></select>
       <button class="btn sm" id="reset" type="button">Réinitialiser la démo</button>
     </div>
   </aside>
   <div style="min-width:0">
     <div class="mobilebar">
       <div class="row"><div class="brand"><div class="brand-mark">VL</div><b class="logo">Vigi<em>Lex</em></b></div>
-        <select id="role-m" aria-label="Rôle"><option value="client">Client</option><option value="expert">Expert</option><option value="admin">Admin</option></select></div>
+        <span class="btns"><select id="compte-m" aria-label="Compte client"></select><select id="role-m" aria-label="Rôle"><option value="client">Client</option><option value="expert">Expert</option><option value="admin">Admin</option></select></span></div>
       <nav class="tabs" id="tabs"></nav>
     </div>
     <main class="main"><div class="wrap" id="view"></div></main>
@@ -187,6 +197,7 @@ legend{font:700 .95rem var(--f-display);padding:0 6px}
 </div>
 <div class="toast" id="toast" hidden></div>
 
+<script src="data/client.js"></script>
 <script>
 /* ============ BASE RÉGLEMENTAIRE (alimentée par l'administrateur) ============ */
 const TEXTES = {
@@ -207,7 +218,8 @@ const TEXTES = {
     source:"https://www.emploi.gov.ma",sourceNom:"Ministère de l'Emploi",
     resume:"Précise les mesures d'hygiène et de sécurité dans les établissements, dont une rubrique dédiée à la prévention et à la lutte contre l'incendie."}
 };
-const DOM = {sst:"SST",env:"Environnement",qual:"Qualité",food:"Food safety"};
+const DOM = {sst:"SST",env:"Environnement",qual:"Qualité",food:"Food safety",energie:"Énergie"};
+const CL = window.VIGILEX_CLIENT || null; /* compte client chargé depuis data/client.js (non versionné) */
 const JUR = {MA:"🇲🇦 Maroc",UE:"🇪🇺 UE",US:"🇺🇸 USA",CX:"🌍 Codex"};
 
 /* ---- Veille normative : statut et historique seulement (le texte des normes est protégé par le droit d'auteur) ---- */
@@ -224,6 +236,9 @@ const NORMES = {
   ISO14001:{ref:"ISO 14001:2026",titre:"Systèmes de management environnemental",org:"ISO",dom:"env",statut:"Nouvelle édition",pill:"p-warn",url:"https://www.iso.org",
     hist:[["09/2015","Publication de l'édition 2015"],["02/2024","Amendement 1:2024 « changements climatiques »"],["15/04/2026","Publication de l'édition 2026"],["≈ 04/2029","Fin de la période de transition de 3 ans"]],
     ecart:"Analyser les écarts entre l'édition 2015 et l'édition 2026, puis planifier la transition avant avril 2029."},
+  ISO50001:{ref:"ISO 50001:2018",titre:"Systèmes de management de l'énergie",org:"ISO",dom:"energie",statut:"En vigueur + Amd 1:2024",pill:"p-ok",url:"https://www.iso.org",
+    hist:[["08/2018","Publication de l'édition 2018"],["02/2024","Amendement 1:2024 « changements climatiques »"]],
+    ecart:"Intégrer l'enjeu climatique dans l'analyse du contexte (§ 4.1 et 4.2). À classer comme exigence normative, et non réglementaire."},
   ISO45001:{ref:"ISO 45001:2018",titre:"Systèmes de management de la santé et de la sécurité au travail",org:"ISO",dom:"sst",statut:"En vigueur + Amd 1:2024",pill:"p-ok",url:"https://www.iso.org",
     hist:[["03/2018","Publication de l'édition 2018"],["02/2024","Amendement 1:2024 « changements climatiques »"],["En cours","Révision de la norme en préparation (calendrier à vérifier)"]],
     ecart:"Intégrer l'enjeu climatique dans l'analyse du contexte. Suivre l'avancement de la révision."},
@@ -378,6 +393,7 @@ const MAJ_DETECTEES = [
 
 /* ============ ÉTAT ============ */
 const DEFAUT = ()=>({
+  tenant:CL?CL.id:"demo", cl:{eval:{},act:{},lus:[],f:{dom:"all",app:"all"}},
   role:"client",
   profil:{societe:"Conserverie Atlas",site:"Site d'Agadir",activite:"Conserverie de poisson",produits:"Sardines en boîte métal, cartons, film de regroupement",
     jur:["MA","UE"],dom:["sst","env","qual","food"],exportUE:true,contactAlim:true,plastique:true,groupes:true,rolePPWR:"remplisseur",projet:false,inflammables:true,effectif:180,normes:["FSSC","ISO14001","ISO45001"],produits:["sardine"]},
@@ -401,7 +417,10 @@ const DEFAUT = ()=>({
 });
 let S;
 try{S=JSON.parse(localStorage.getItem("vr-demo"))}catch(e){}
-if(!S||!S.profil||!S.profil.produits||!S.normeMaj)S=DEFAUT();
+if(!S||!S.profil||!S.profil.produits||!S.normeMaj||!S.cl)S=DEFAUT();
+if(!CL)S.tenant="demo";
+const isCL=()=>!!CL&&S.tenant===CL.id;
+const prof=()=>isCL()?CL.profil:S.profil;
 function save(){try{localStorage.setItem("vr-demo",JSON.stringify(S))}catch(e){}}
 
 /* ============ MOTEUR D'APPLICABILITÉ ============ */
@@ -434,37 +453,42 @@ function stats(){
 const VUES=[
   {h:"tableau",n:"Tableau de bord",r:["client","expert","admin"]},
   {h:"perimetre",n:"Périmètre",r:["client","expert"]},
-  {h:"registre",n:"Textes applicables",r:["client","expert"]},
+  {h:"registre",n:"Textes applicables",nc:"Registre de veille",r:["client","expert"]},
+  {h:"anticipation",n:"Textes en préparation",r:["client","expert"],t:"cl"},
   {h:"normes",n:"Normes",r:["client","expert"]},
-  {h:"science",n:"Science & guides",r:["client","expert"]},
-  {h:"haccp",n:"Base HACCP",r:["client","expert"]},
-  {h:"diagnostic",n:"Diagnostic",r:["client","expert"]},
+  {h:"science",n:"Science & guides",r:["client","expert"],t:"demo"},
+  {h:"haccp",n:"Base HACCP",r:["client","expert"],t:"demo"},
+  {h:"diagnostic",n:"Diagnostic",nc:"Évaluation de conformité",r:["client","expert"]},
   {h:"plan",n:"Plan d'action",r:["client","expert"]},
   {h:"alertes",n:"Notifications",r:["client","expert"]},
   {h:"validation",n:"Mises à jour à valider",r:["expert","admin"]},
   {h:"base",n:"Base & sources",r:["admin"]},
 ];
+const nm=v=>isCL()&&v.nc?v.nc:v.n;
+const visible=v=>v.r.includes(S.role)&&(!v.t||S.role==="admin"||v.t===(isCL()?"cl":"demo"));
 function badge(h){
+  if(h==="alertes"&&isCL()){const n=clNotifs().filter(t=>!S.cl.lus.includes(t.id)).length;return n?`<span class="count">${n}</span>`:""}
   if(h==="alertes"){const n=S.notifs.filter(x=>!x.lu).length;return n?`<span class="count">${n}</span>`:""}
   if(h==="validation"){const n=MAJ_DETECTEES.filter(m=>!S.majFaites.includes(m.id)).length;return n?`<span class="count">${n}</span>`:""}
-  if(h==="plan"&&S.role==="expert"){const n=S.actions.filter(a=>!a.val).length;return n?`<span class="count">${n}</span>`:""}
+  if(h==="plan"&&S.role==="expert"&&!isCL()){const n=S.actions.filter(a=>!a.val).length;return n?`<span class="count">${n}</span>`:""}
   return"";
 }
 function route(){
-  const vis=VUES.filter(v=>v.r.includes(S.role));
+  const vis=VUES.filter(visible);
   let h=location.hash.slice(1);if(!vis.find(v=>v.h===h))h=vis[0].h;
-  const links=vis.map(v=>`<a href="#${v.h}" class="${v.h===h?"on":""}">${v.n}${badge(v.h)}</a>`).join("");
+  const links=vis.map(v=>`<a href="#${v.h}" class="${v.h===h?"on":""}">${nm(v)}${badge(v.h)}</a>`).join("");
   document.getElementById("nav").innerHTML=links;document.getElementById("tabs").innerHTML=links;
   document.getElementById("role").value=S.role;document.getElementById("role-m").value=S.role;
-  document.getElementById("view").innerHTML=header(h)+VIEWS[h]();
-  bind[h]&&bind[h]();
+  const cl=isCL()&&S.role!=="admin";
+  document.getElementById("view").innerHTML=header(h)+((cl&&VC[h])||VIEWS[h])();
+  const b=(cl&&VC[h])?BC[h]:bind[h];b&&b();
 }
 function header(h){
-  const v=VUES.find(x=>x.h===h);const p=S.profil;
+  const v=VUES.find(x=>x.h===h);const p=prof();
   const who=S.role==="admin"?"Administration de la base réglementaire":`${esc(p.societe)} · ${esc(p.site)}`;
-  return`<div class="top"><div class="account"><span class="label">${who}</span><h1>${v.n}</h1></div>
+  return`<div class="top"><div class="account"><span class="label">${who}</span><h1>${nm(v)}</h1></div>
    <div class="btns">${p.jur.map(j=>`<span class="tag">${JUR[j]}</span>`).join("")}</div></div>
-   <div class="demo"><b>Maquette de démonstration.</b> Les textes, normes et publications cités existent, mais leur contenu est résumé et simplifié : vérifiez chaque référence, date et limite sur la source officielle avant tout usage. Les mises à jour marquées « fictif » servent à tester le circuit de validation.</div>`;
+   ${isCL()&&S.role!=="admin"?`<div class="demo"><b>Compte ${esc(CL.profil.societe)} : données de l'expert.</b> Registres de veille SST et environnement et rapport de conformité établis par ${esc(CL.etabliPar)}, arrêtés au ${CL.dateVeille}. Les mentions <span class="todo">[À VÉRIFIER]</span> et <span class="todo">[À COMPLÉTER]</span> sont reprises telles quelles : données à contrôler sur le Bulletin officiel ou à fournir par le site.</div>`:`<div class="demo"><b>Maquette de démonstration.</b> Les textes, normes et publications cités existent, mais leur contenu est résumé et simplifié : vérifiez chaque référence, date et limite sur la source officielle avant tout usage. Les mises à jour marquées « fictif » servent à tester le circuit de validation.</div>`}`;
 }
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.hidden=false;clearTimeout(toast.k);toast.k=setTimeout(()=>t.hidden=true,2600)}
 
@@ -512,6 +536,7 @@ function adminDash(){
    <div class="card kpi"><span class="label">À valider</span><div class="v" style="color:${att?"var(--warn)":"var(--ok)"}">${att}</div><div class="s">mises à jour détectées</div></div></div>
    <div class="card"><h2>Comptes clients</h2><div class="list" style="margin-top:6px">
    ${[{nom:S.profil.societe,p:S.profil}].concat(AUTRES_COMPTES).map(c=>`<div class="li"><span class="tag">${c.p.jur.join(" + ")}</span><span><b>${esc(c.nom)}</b><br><span class="muted">${c.p.dom.map(d=>DOM[d]).join(", ")}</span></span><span class="pill p-info">${applicables(c.p).length} exigences</span></div>`).join("")}
+   ${CL?`<div class="li"><span class="tag">MA + UE</span><span><b>${esc(CL.profil.societe)}</b><br><span class="muted">Registre validé par l'expert au ${CL.dateVeille}</span></span><span class="pill p-info">${CL.textes.length} textes</span></div>`:""}
    </div></div>`;
 }
 
@@ -679,7 +704,7 @@ bind.validation=()=>{
 };
 
 /* ============ VEILLE NORMATIVE ============ */
-VIEWS.normes=()=>{const sel=S.profil.normes,autres=Object.keys(NORMES).filter(k=>!sel.includes(k));
+VIEWS.normes=()=>{const sel=prof().normes,autres=Object.keys(NORMES).filter(k=>!sel.includes(k));
   const carte=k=>{const N=NORMES[k];
     const hist=N.hist.concat(MAJ_DETECTEES.filter(m=>m.kind==="norme"&&m.norme===k&&S.normeMaj.includes(m.id)).map(m=>[m.detecte,m.titre+" (exemple fictif)"]));
     return`<section class="card texte"><div class="texte-head"><div><span class="mono muted">${N.org}</span><h2>${N.ref}</h2><span class="muted">${N.titre}</span></div>
@@ -742,8 +767,135 @@ VIEWS.base=()=>`<div class="grid two">
   <div class="card"><h2>Sources officielles surveillées</h2><div class="list" style="margin-top:6px">${SOURCES.map(s=>`<div class="src"><span><b>${s.n}</b><br><a href="${s.u}" target="_blank" rel="noopener" class="mono">${s.u.replace("https://","").split("/")[0]}</a></span><span class="tag">${s.m}</span></div>`).join("")}</div></div>
  </div>`;
 
+/* ============ COMPTE CLIENT : REGISTRE VALIDÉ PAR L'EXPERT ============ */
+const VC={},BC={};
+const APP={applicable:["Applicable","p-info"],inchange:["Applicable – inchangé","p-info"],indirect:["Applicable (indirect)","p-info"],
+  opportunite:["Opportunité","p-ok"],signal:["Signal fort","p-warn"],echu:["Échu, intégré","p-na"],na:["Non applicable","p-na"],
+  nonvigueur:["Non entré en vigueur","p-warn"],marche:["Exigence du marché","p-warn"],veille:["Non opposable – veille","p-warn"]};
+const GRP={all:"Tous",app:"Applicables",opp:"Opportunités et signaux",na:"Non applicables (justifiés)",nv:"Non entrés en vigueur",mar:"Marché UE"};
+const grpOf=t=>({applicable:"app",inchange:"app",indirect:"app",opportunite:"opp",signal:"opp",na:"na",echu:"na",nonvigueur:"nv",marche:"mar"})[t.app];
+const CST={conforme:["Conforme","p-ok"],verifier:["À vérifier","p-warn"],action:["Action requise","p-bad"],na:["Non applicable","p-na"],opportunite:["Opportunité","p-info"]};
+const PRIO={Haute:"p-bad",Moyenne:"p-warn",Opportunité:"p-info"};
+const mark=s=>esc(s).replace(/\[À (VÉRIFIER|COMPLÉTER)([^\]]*)\]/g,'<span class="todo">[À $1$2]</span>');
+const dkey=d=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(d);return m?m[3]+m[2]+m[1]:"0"};
+const clReg=()=>CL.textes.filter(t=>!t.prep);
+const clNotifs=()=>CL.textes.filter(t=>t.nouveau&&["applicable","indirect","opportunite","signal","marche"].includes(t.app)).sort((a,b)=>dkey(b.date).localeCompare(dkey(a.date)));
+const clExig=()=>CL.themes.flatMap(t=>t.exig);
+const clSt=x=>S.cl.eval[x.id]||x.statut;
+const clAct=a=>({st:"À faire",...a,...(S.cl.act[a.n]||{})});
+const appPill=t=>`<span class="pill ${APP[t.app][1]}" title="${esc(t.appLabel)}">${APP[t.app][0]}</span>`;
+const domCL=d=>CL.domaines[d]||d;
+
+VC.tableau=()=>{const reg=clReg(),ex=clExig(),c={};ex.forEach(x=>c[clSt(x)]=(c[clSt(x)]||0)+1);
+  const nApp=reg.filter(t=>grpOf(t)==="app").length,nOpp=reg.filter(t=>grpOf(t)==="opp").length,nNa=reg.filter(t=>grpOf(t)==="na").length;
+  const acts=CL.actions.map(clAct),ouv=acts.filter(a=>a.st!=="Terminée"),haute=ouv.filter(a=>a.prio==="Haute");
+  const seg=(n,tot,col)=>`<i style="width:${n/tot*100}%;background:${col}"></i>`;
+  const bars=CL.themes.filter(t=>t.exig.length).map(t=>{const tot=t.exig.length,k=s=>t.exig.filter(x=>clSt(x)===s).length;
+    return`<div class="bar" style="grid-template-columns:minmax(0,1fr) 120px 28px"><span>${esc(t.titre.replace(/^Thème \d+ · /,""))}</span><div class="track">${seg(k("conforme"),tot,"var(--ok)")}${seg(k("verifier"),tot,"var(--warn)")}${seg(k("action"),tot,"var(--bad)")}${seg(k("na")+k("opportunite"),tot,"var(--na)")}</div><span class="pct">${tot}</span></div>`}).join("");
+  return`<div class="grid kpis">
+   <div class="card kpi"><span class="label">Textes au registre</span><div class="v">${reg.length}</div><div class="s">dont ${reg.filter(t=>t.nouveau).length} publiés en 2024-2026</div></div>
+   <div class="card kpi"><span class="label">Textes applicables</span><div class="v">${nApp}</div><div class="s">${nOpp} opportunités ou signaux · ${nNa} écartés avec justification</div></div>
+   <div class="card kpi"><span class="label">Exigences évaluées</span><div class="v">${ex.length}</div><div class="s"><span style="color:var(--ok)">${c.conforme||0} conformes</span> · <span style="color:var(--warn)">${c.verifier||0} à vérifier</span> · <span style="color:var(--bad)">${c.action||0} actions requises</span></div></div>
+   <div class="card kpi"><span class="label">Actions ouvertes</span><div class="v">${ouv.length}</div><div class="s" style="color:${haute.length?"var(--bad)":"var(--muted)"}">${haute.length} de priorité haute</div></div></div>
+  <div class="card" style="display:flex;flex-direction:column;gap:8px"><h2>Synthèse de l'expert</h2><p style="margin:0">${mark(CL.synthese)}</p>
+   <div class="meta"><span>Établi par ${esc(CL.etabliPar)}</span><span>Veille arrêtée au ${CL.dateVeille}</span><span>Période ${CL.periode}</span><span>Rapport précédent : ${CL.rapportPrecedent}</span></div></div>
+  <div class="grid two">
+   <div class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Conformité par thème</h2>${bars}
+    <div class="meta"><span><span class="pill p-ok">Conforme</span></span><span><span class="pill p-warn">À vérifier</span></span><span><span class="pill p-bad">Action requise</span></span><span><span class="pill p-na">N/A ou opportunité</span></span></div></div>
+   <div class="card"><h2>Nouveautés 2024-2026 qui vous concernent</h2><div class="list" style="margin-top:6px">
+    ${clNotifs().map(t=>`<div class="li"><span class="date">${t.date}</span><span>${esc(t.ref)}</span>${appPill(t)}</div>`).join("")}</div>
+    <a class="btn sm" href="#alertes" style="display:inline-block;margin-top:10px">Voir les notifications</a></div></div>
+  <p class="note">${mark(CL.reserve)}</p>`;
+};
+
+VC.perimetre=()=>{const p=CL.profil;
+  return`<p class="note">Profil établi avec l'expert lors de l'onboarding. Il détermine les textes inscrits au registre. Les champs <span class="todo">[À COMPLÉTER]</span> sont à fournir par le site.</p>
+  <div class="card"><h2>${esc(p.societe)}</h2><p class="muted" style="margin:2px 0 12px">${esc(p.activite)} · ${mark(p.site)}</p>
+   <dl class="dl">${p.champs.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${mark(v)}</dd>`).join("")}
+    <dt>Juridictions</dt><dd>${p.jur.map(j=>`<span class="tag">${JUR[j]}</span>`).join(" ")}</dd>
+    <dt>Domaines du registre</dt><dd>${Object.values(CL.domaines).map(d=>`<span class="tag">${d}</span>`).join(" ")}</dd>
+    <dt>Normes suivies</dt><dd>${p.normes.map(n=>`<span class="tag">${NORMES[n]?NORMES[n].ref:n}</span>`).join(" ")}</dd></dl></div>`;
+};
+
+VC.registre=()=>{const f=S.cl.f,reg=clReg();
+  const l=reg.filter(t=>(f.dom==="all"||t.dom===f.dom)&&(f.app==="all"||grpOf(t)===f.app));
+  const chipsD=[["all","Tous les domaines"]].concat(Object.entries(CL.domaines)).map(([k,v])=>`<button type="button" class="chip ${f.dom===k?"on":""}" data-fd="${k}">${v} <span class="muted">${k==="all"?reg.length:reg.filter(t=>t.dom===k).length}</span></button>`).join("");
+  const chipsA=Object.entries(GRP).map(([k,v])=>`<button type="button" class="chip ${f.app===k?"on":""}" data-fa="${k}">${v} <span class="muted">${k==="all"?reg.length:reg.filter(t=>grpOf(t)===k).length}</span></button>`).join("");
+  return`<p class="note">Registre tenu par l'expert. Les textes non applicables restent inscrits avec leur justification : en audit ISO 14001 ou 45001, démontrer qu'un texte a été identifié puis écarté avec motif vaut mieux que son absence.</p>
+  <div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="chips">${chipsD}</div><div class="chips">${chipsA}</div></div>
+  ${l.length?l.map(t=>`<section class="card texte"><div class="texte-head"><div><span class="mono muted">${t.id} · ${domCL(t.dom)}</span><h2>${esc(t.ref)}</h2></div>
+    <div class="btns">${t.nouveau?'<span class="tag">Nouveau 2024-2026</span>':""}${appPill(t)}</div></div>
+   <div class="meta"><span>${mark(t.bo)}</span></div>
+   <div class="meta"><span>Articles : ${esc(t.art)}</span><span>Autorité : ${esc(t.autorite)}</span></div>
+   <p style="margin:0">${mark(t.contenu)}</p>
+   ${t.obligation?`<div class="oblig"><b>Obligation pour le site.</b> ${mark(t.obligation)}</div>`:""}
+   <div><div class="label">Applicabilité retenue par l'expert : ${esc(t.appLabel)}</div>${mark(t.justif)}</div>
+   ${t.actions&&t.actions.length?`<div class="meta"><span>Plan d'actions : ${t.actions.map(n=>`<a href="#plan">action n° ${n}</a>`).join(", ")}</span></div>`:""}
+  </section>`).join(""):'<div class="card empty">Aucun texte pour ce filtre.</div>'}`;
+};
+BC.registre=()=>{document.querySelectorAll("[data-fd]").forEach(b=>b.addEventListener("click",()=>{S.cl.f.dom=b.dataset.fd;save();route()}));
+  document.querySelectorAll("[data-fa]").forEach(b=>b.addEventListener("click",()=>{S.cl.f.app=b.dataset.fa;save();route()}))};
+
+VC.anticipation=()=>`<p class="note">Textes en préparation : aucun n'est opposable tant qu'il n'est pas publié au Bulletin officiel. Ils sont suivis pour anticiper leur impact.</p>
+  ${CL.textes.filter(t=>t.prep).map(t=>`<section class="card texte"><div class="texte-head"><div><span class="mono muted">${t.id} · ${domCL(t.dom)}</span><h2>${esc(t.ref)}</h2></div>
+   <div class="btns"><span class="tag">${esc(t.horizon||"")}</span>${appPill(t)}</div></div>
+   <div class="meta"><span>${mark(t.bo)}</span><span>Porteur : ${esc(t.autorite)}</span></div>
+   <p style="margin:0">${mark(t.contenu)}</p>
+   <div><div class="label">Impact pour le site</div>${mark(t.justif)}</div></section>`).join("")}`;
+
+VC.diagnostic=()=>{const ex=clExig(),c={};ex.forEach(x=>c[clSt(x)]=(c[clSt(x)]||0)+1);
+  return`<div class="card" style="display:flex;flex-direction:column;gap:8px"><span><b>${ex.length}</b> exigences évaluées : ${Object.entries(CST).map(([k,[l,cl]])=>`<span class="pill ${cl}">${l} · ${c[k]||0}</span>`).join(" ")}</span>
+   <p class="note">Règle d'évaluation de l'expert : « Conforme » seulement si établi par le rapport du ${CL.rapportPrecedent} ou par une preuve identifiée. Les exigences nouvelles restent « Action requise » ou « À vérifier » tant que la preuve n'a pas été constatée sur site.</p></div>
+  ${CL.themes.map(th=>`<div class="card" style="display:flex;flex-direction:column;gap:10px"><h2>${esc(th.titre)}</h2>
+   ${th.note?`<p style="margin:0">${mark(th.note)}</p>`:""}
+   ${th.exig.length?`<div class="tbl"><table><thead><tr><th>N°</th><th>Exigence</th><th>Source</th><th>Statut</th><th style="min-width:260px">Actions recommandées</th></tr></thead><tbody>
+    ${th.exig.map(x=>`<tr><td class="mono">${x.id}</td><td><b>${esc(x.lib)}</b><br><span class="muted" style="font-size:.82rem">${mark(x.desc)}</span></td><td>${esc(x.source)}</td>
+     <td><select data-cst="${x.id}" aria-label="Statut ${x.id}">${Object.entries(CST).map(([k,[l]])=>`<option value="${k}" ${clSt(x)===k?"selected":""}>${l}</option>`).join("")}</select><br><span class="muted" style="font-size:.76rem">Expert : ${esc(x.statutLabel)}</span></td>
+     <td><ul style="margin:0;padding-left:16px">${x.actions.map(a=>`<li>${mark(a)}</li>`).join("")}</ul></td></tr>`).join("")}
+   </tbody></table></div>`:""}</div>`).join("")}
+  <div class="card"><h2>Corrections à apporter au rapport du ${CL.rapportPrecedent}</h2><ul style="margin:8px 0 0;padding-left:18px">${CL.corrections.map(x=>`<li>${mark(x)}</li>`).join("")}</ul></div>`;
+};
+BC.diagnostic=()=>document.querySelectorAll("[data-cst]").forEach(s=>s.addEventListener("change",()=>{S.cl.eval[s.dataset.cst]=s.value;save();toast(`${s.dataset.cst} : ${CST[s.value][0]}`)}));
+
+VC.plan=()=>{const acts=CL.actions.map(clAct),todo=v=>!v||/^\[À COMPLÉTER/.test(v);
+  return`<div class="card" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+   <span>${acts.length} actions · <b style="color:var(--bad)">${acts.filter(a=>a.prio==="Haute"&&a.st!=="Terminée").length} de priorité haute ouvertes</b> · ${acts.filter(a=>todo(a.resp)).length} sans responsable</span>
+   <span class="muted">Plan issu du rapport de l'expert du ${CL.dateVeille}. Responsables et échéances à compléter avec le site.</span></div>
+  <div class="tbl"><table><thead><tr><th>N°</th><th>Action</th><th>Exigence</th><th>Priorité</th><th>Responsable</th><th>Échéance</th><th>Statut</th></tr></thead><tbody>
+  ${acts.map(a=>{const x=clExig().find(e=>e.id===a.ex);return`<tr><td class="mono">${a.n}</td><td>${mark(a.txt)}</td>
+   <td>${x?`<span class="mono">${x.id}</span><br><span class="muted" style="font-size:.8rem">${esc(x.lib)}</span>`:'<span class="muted">Rapport</span>'}</td>
+   <td><span class="pill ${PRIO[a.prio]}">${a.prio}</span></td>
+   <td><input data-ar="${a.n}" value="${todo(a.resp)?"":esc(a.resp)}" placeholder="À compléter" aria-label="Responsable action ${a.n}"></td>
+   <td><input data-ae="${a.n}" value="${todo(a.ech)?"":esc(a.ech)}" placeholder="À compléter" aria-label="Échéance action ${a.n}"></td>
+   <td><select data-as="${a.n}" aria-label="Statut action ${a.n}">${["À faire","En cours","Terminée"].map(s=>`<option ${a.st===s?"selected":""}>${s}</option>`).join("")}</select></td></tr>`}).join("")}
+  </tbody></table></div>`;
+};
+BC.plan=()=>{const set=(n,k,v)=>{S.cl.act[n]={...(S.cl.act[n]||{}),[k]:v};save()};
+  document.querySelectorAll("[data-ar]").forEach(i=>i.addEventListener("change",()=>set(i.dataset.ar,"resp",i.value)));
+  document.querySelectorAll("[data-ae]").forEach(i=>i.addEventListener("change",()=>set(i.dataset.ae,"ech",i.value)));
+  document.querySelectorAll("[data-as]").forEach(i=>i.addEventListener("change",()=>{set(i.dataset.as,"st",i.value);toast(`Action n° ${i.dataset.as} : ${i.value}`)}))};
+
+VC.alertes=()=>clNotifs().map(t=>{const lu=S.cl.lus.includes(t.id),acts=(t.actions||[]).map(n=>CL.actions.find(a=>a.n===n)).filter(Boolean);
+  return`<article class="card notif ${lu?"":"unread"}">
+   <div class="texte-head"><div><span class="label">${t.date} · Veille réglementaire · ${domCL(t.dom)}</span><h2>${esc(t.ref)}</h2></div><div class="btns">${lu?"":'<span class="pill p-info">Nouveau</span>'}${appPill(t)}</div></div>
+   <div class="ch"><span class="muted">Publication</span><span>${mark(t.bo)}</span><span class="muted">Autorité</span><span>${esc(t.autorite)}</span></div>
+   <div><div class="label">Ce qui change</div>${mark(t.contenu)}</div>
+   ${t.obligation?`<div class="oblig"><b>Obligation pour le site.</b> ${mark(t.obligation)}</div>`:""}
+   <div><div class="label">Pourquoi vous êtes concerné</div>${mark(t.justif)}</div>
+   <div><div class="label">Plan d'action</div>${acts.length?`<ul>${acts.map(a=>`<li>n° ${a.n} – ${mark(a.txt)} <span class="pill ${PRIO[a.prio]}">${a.prio}</span></li>`).join("")}</ul>`:'<span class="muted">Aucune action spécifique : inscrire au registre et contrôler la mise en œuvre.</span>'}</div>
+   <div class="btns">${lu?"":`<button class="btn sm" data-clu="${t.id}" type="button">Marquer comme lu</button>`}<a class="btn sm pri" href="#plan">Ouvrir le plan d'action</a><a class="btn sm" href="#registre">Ouvrir le registre</a></div>
+  </article>`}).join("");
+BC.alertes=()=>document.querySelectorAll("[data-clu]").forEach(b=>b.addEventListener("click",()=>{S.cl.lus.push(b.dataset.clu);save();route()}));
+
 /* ============ DÉMARRAGE ============ */
 function setRole(r){S.role=r;save();route()}
+function initComptes(){
+  const opts=`<option value="demo">Conserverie Atlas (démo)</option>${CL?`<option value="${CL.id}">${esc(CL.profil.societe)}</option>`:""}`;
+  ["compte","compte-m"].forEach(id=>{const el=document.getElementById(id);el.innerHTML=opts;el.value=S.tenant;
+    el.addEventListener("change",e=>{S.tenant=e.target.value;save();location.hash="tableau";route()})});
+  if(!CL){document.getElementById("compte").hidden=true;document.getElementById("compte-l").hidden=true;document.getElementById("compte-m").hidden=true}
+}
+initComptes();
 document.getElementById("role").addEventListener("change",e=>setRole(e.target.value));
 document.getElementById("role-m").addEventListener("change",e=>setRole(e.target.value));
 document.getElementById("reset").addEventListener("click",()=>{S=DEFAUT();save();location.hash="tableau";route();toast("Démo réinitialisée")});

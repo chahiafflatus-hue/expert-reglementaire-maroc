@@ -19,3 +19,6 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+
+# Données clients (confidentielles) : jamais dans le dépôt public
+maquette/data/
